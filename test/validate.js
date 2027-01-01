@@ -189,6 +189,10 @@ test('GitHub Actions uses are pinned to a commit SHA', () => {
   assert(violations.length === 0, `unpinned actions: ${violations.join(', ')}`);
 });
 
+test('README does not claim that nothing leaves the browser', () => {
+  assert(!/nothing leaves your browser/i.test(read('README.md')), 'overstated privacy claim');
+});
+
 /* ---------------------------------------------------------------- report */
 
 let failed = 0;
