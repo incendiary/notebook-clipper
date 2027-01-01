@@ -171,13 +171,13 @@ test('package.json and the README pins match the manifest version', () => {
   assert(stale.length === 0, `not at ${version}: ${stale.map((e) => e.join('=')).join(', ')}`);
 });
 
-test('GitHub Actions uses are pinned to a tag', () => {
+test('GitHub Actions uses are pinned to a commit SHA', () => {
   const dir = '.github/workflows';
   if (!exists(dir)) return;
   const violations = [];
   for (const name of fs.readdirSync(path.join(ROOT, dir))) {
     for (const m of read(`${dir}/${name}`).matchAll(/uses:\s*(\S+)/g)) {
-      if (!/@v?\d|@[0-9a-f]{40}/.test(m[1])) violations.push(`${name}: ${m[1]}`);
+      if (!/@[0-9a-f]{40}$/.test(m[1])) violations.push(`${name}: ${m[1]}`);
     }
   }
   assert(violations.length === 0, `unpinned actions: ${violations.join(', ')}`);
