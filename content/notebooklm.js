@@ -15,6 +15,7 @@
 
   const DIALOGS = '[role="dialog"], mat-dialog-container, dialog';
   const CHOOSERS = `${DIALOGS}, [role="menu"], [role="listbox"]`;
+  const ALERTS = '[role="alert"], [role="status"], snack-bar-container';
   const TEXT_BOXES = 'textarea, [contenteditable="true"]';
   const CONFIRM_TIMEOUT_MS = 30000;
 
@@ -127,6 +128,13 @@
     return null;
   }
 
+  /** Text of the alerts and status messages on show. */
+  function alertTexts() {
+    return visible(ALERTS)
+      .map((node) => node.textContent.trim())
+      .filter(Boolean);
+  }
+
   function report(success, error) {
     if (error) console.error(LOG, error);
     chrome.runtime.sendMessage({
@@ -205,30 +213,40 @@
       5000
     );
     assertOnNotebook();
+    const earlier = new Set(alertTexts());
     click(submit);
 
-    // Step 9: only the dialog closing counts. An alert that appears while it
-    // stays open is usually NotebookLM saying why it refused.
+    // Step 9: only the dialog closing counts. A new alert while it stays open is
+    // usually NotebookLM saying why it refused, and may not stay up for long.
+    let refusal;
     try {
       await waitFor(
         'waiting for the paste dialog to close',
-        () => !dialog.isConnected || !isVisible(dialog),
+        () => {
+          refusal = alertTexts().find((text) => !earlier.has(text)) || refusal;
+          return !dialog.isConnected || !isVisible(dialog);
+        },
         CONFIRM_TIMEOUT_MS
       );
     } catch (err) {
-      const alert = visible('[role="alert"], [role="status"], snack-bar-container').find(
-        (node) => node.textContent.trim()
-      );
-      if (!alert) throw err;
-      throw new Error(
-        `NotebookLM did not accept the source: ${alert.textContent.trim().slice(0, 200)}`
-      );
+      if (!refusal) throw err;
+      throw new Error(`NotebookLM did not accept the source: ${refusal.slice(0, 200)}`);
     }
 
     return true;
   }
 
+  // Two runs in one tab would type into each other's dialog.
+  if (window.__notebookClipperBusy) {
+    report(false, 'An earlier clip is still being added in that tab. Send again shortly.');
+    return;
+  }
+  window.__notebookClipperBusy = true;
+
   run()
     .then(() => report(true, null))
-    .catch((err) => report(false, err && err.message ? err.message : String(err)));
+    .catch((err) => report(false, err && err.message ? err.message : String(err)))
+    .finally(() => {
+      window.__notebookClipperBusy = false;
+    });
 })();

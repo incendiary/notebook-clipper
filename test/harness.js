@@ -46,7 +46,7 @@ const NOTEBOOK_PAGE = `<h2>Sources</h2><button id="add">Add source</button>${PIC
  * reports. Elements inside `[data-off]` count as invisible. `wire` overrides the
  * click behaviour of the mock page.
  */
-function inject({ payload = {}, page = NOTEBOOK_PAGE, url, wire } = {}) {
+function inject({ payload = {}, page = NOTEBOOK_PAGE, url, wire, before } = {}) {
   const { window } = new JSDOM(`<!doctype html><body>${page}`, {
     url: url || 'https://notebooklm.google.com/notebook/nb-1',
     runScripts: 'outside-only',
@@ -103,6 +103,7 @@ function inject({ payload = {}, page = NOTEBOOK_PAGE, url, wire } = {}) {
       markdown: 'BODY',
       ...payload,
     };
+    if (before) before(window);
     window.eval(read('content/notebooklm.js'));
   });
 }

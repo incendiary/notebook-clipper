@@ -20,6 +20,8 @@ const state = {
   windowId: undefined,
   /** Ties a result to the send it answers; null once another clip is shown. */
   clipId: null,
+  /** Titles of sent clips by clip ID, so a late failure can name its clip. */
+  sent: new Map(),
 };
 
 /* ---------------------------------------------------------------- storage */
@@ -151,7 +153,7 @@ async function removeNotebook(id) {
 
   if (!(await saveState(notebooks, defaultNotebookId))) return;
   renderNotebooks();
-  if (state.content) fillSelect(el('send-notebook'), state.defaultNotebookId);
+  if (state.content) refillPicker();
 }
 
 async function changeDefault(event) {
@@ -216,14 +218,19 @@ function showConfigView() {
   renderNotebooks();
 }
 
-/** Returns to the current clip without resetting what has been edited. */
-function backToClip(event) {
-  event.preventDefault();
+/** Refreshes the clip's notebook picker, keeping the choice if it still exists. */
+function refillPicker() {
   const picker = el('send-notebook');
   const chosen = state.notebooks.some((n) => n.id === picker.value)
     ? picker.value
     : state.defaultNotebookId;
   fillSelect(picker, chosen);
+}
+
+/** Returns to the current clip without resetting what has been edited. */
+function backToClip(event) {
+  event.preventDefault();
+  refillPicker();
   el('view-config').hidden = true;
   el('view-send').hidden = false;
 }
@@ -271,6 +278,7 @@ function send() {
 
   const clipId = crypto.randomUUID();
   state.clipId = clipId;
+  state.sent.set(clipId, state.content.title || '(untitled)');
   clearTimeout(send.timer);
   send.timer = setTimeout(() => {
     el('send-button').disabled = false;
@@ -286,7 +294,14 @@ function send() {
 }
 
 function handleInjectResult(message) {
-  if (!state.clipId || message.clipId !== state.clipId) return;
+  if (!state.clipId || message.clipId !== state.clipId) {
+    const title = state.sent.get(message.clipId);
+    // A success for an earlier clip stays quiet; it must not look like this one's.
+    if (title !== undefined && !message.success) {
+      setStatus(`“${title}” was not added: ${message.error || 'Injection failed.'}`, 'error');
+    }
+    return;
+  }
   clearTimeout(send.timer);
   el('send-button').disabled = false;
   if (message.success) {

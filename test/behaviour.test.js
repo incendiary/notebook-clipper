@@ -2,7 +2,16 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { extract, inject, worker, panel, tick, PICKER, PASTE } = require('./harness');
+const {
+  extract,
+  inject,
+  worker,
+  panel,
+  tick,
+  NOTEBOOK_PAGE,
+  PICKER,
+  PASTE,
+} = require('./harness');
 
 test('a page converts to Markdown', () => {
   const result = extract('<main><h1>Head</h1><p>Text</p></main>');
@@ -252,6 +261,35 @@ test('a truncated clip fits the limit and says so', async () => {
   assert.equal(run.result.truncated, true);
 });
 
+test('a refusal that disappears again is still reported', async () => {
+  const run = await inject({
+    page: `<div role="status">Ready</div>${NOTEBOOK_PAGE}`,
+    wire: ({ window }) => ({
+      insert: () => {
+        const alert = window.document.createElement('div');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = 'Source limit reached';
+        window.document.body.append(alert);
+        window.setTimeout(() => alert.remove(), 5000);
+      },
+    }),
+  });
+  assert.match(run.result.error, /Source limit reached/);
+});
+
+test('a second send to a busy tab is refused without touching the dialog', async () => {
+  const run = await inject({ before: (window) => (window.__notebookClipperBusy = true) });
+  assert.equal(run.result.success, false);
+  assert.match(run.result.error, /still being added/);
+  assert.deepEqual(run.clicks, []);
+});
+
+test('the tab is free again after a send', async () => {
+  const run = await inject();
+  await tick();
+  assert.equal(run.window.__notebookClipperBusy, false);
+});
+
 /* ----------------------------------------------------------------- worker */
 
 const SITE = 'https://notebooklm.google.com';
@@ -381,6 +419,27 @@ test('a result for an earlier clip does not mark the current one', async () => {
   assert.equal(ui.$('send-button').disabled, false);
   result(ui);
   assert.equal(ui.$('status').textContent, '');
+});
+
+test('a failure of an earlier clip is still shown, and names it', async () => {
+  const ui = await panel({ store: saved() });
+  ui.clip('A', 'a');
+  ui.$('send-button').click();
+  const { clipId } = ui.lastSend().payload;
+  ui.clip('B', 'b');
+  ui.say({ type: 'INJECT_RESULT', success: false, clipId, error: 'Source limit reached' });
+  assert.match(ui.$('status').textContent, /“A” was not added: Source limit reached/);
+});
+
+test('removing a notebook keeps the one chosen for the clip', async () => {
+  const notebooks = ['a', 'b', 'c'].map((id) => ({ id, name: id }));
+  const ui = await panel({ store: { notebooks, defaultNotebookId: 'a' } });
+  ui.clip('A', 'a');
+  ui.$('send-notebook').value = 'c';
+  ui.$('back-to-config').click();
+  ui.$('notebook-list').querySelectorAll('button')[1].click();
+  await tick();
+  assert.equal(ui.$('send-notebook').value, 'c');
 });
 
 test('a send with no reply re-enables the button and does not claim success', async () => {
