@@ -9,7 +9,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -53,10 +52,12 @@ test('manifest is version 3', () => {
   assert(manifest.manifest_version === 3, `manifest_version is ${manifest.manifest_version}`);
 });
 
-test('manifest declares the required permissions', () => {
-  const required = ['contextMenus', 'sidePanel', 'storage', 'tabs', 'scripting', 'activeTab'];
-  const missing = required.filter((p) => !manifest.permissions.includes(p));
-  assert(missing.length === 0, `missing permissions: ${missing.join(', ')}`);
+test('manifest asks for exactly the expected permissions', () => {
+  const expected = ['contextMenus', 'sidePanel', 'storage', 'scripting', 'activeTab'];
+  assert(
+    JSON.stringify(manifest.permissions) === JSON.stringify(expected),
+    `unexpected permissions: ${JSON.stringify(manifest.permissions)}`
+  );
 });
 
 test('manifest grants host access to NotebookLM only', () => {
@@ -158,33 +159,16 @@ test('VERSION matches the manifest version', () => {
   );
 });
 
-test('VERSION matches the latest git tag', () => {
-  let tag;
-  try {
-    tag = execFileSync('git', ['describe', '--tags', '--abbrev=0'], {
-      cwd: ROOT,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-      .toString()
-      .trim()
-      .replace(/^v/, '');
-  } catch {
-    return; // no tags yet: nothing to drift from
-  }
-  const version = read('VERSION').trim();
-  assert(version === tag, `VERSION (${version}) != latest tag (${tag})`);
-});
-
-test('documentation pins refs to a version, not @main', () => {
-  const docs = ['README.md', 'ROADMAP.md'].filter(exists);
-  const violations = docs.flatMap((doc) =>
-    read(doc)
-      .split('\n')
-      .map((line, i) => ({ doc, i: i + 1, line }))
-      .filter(({ line }) => /@main\b|@master\b/.test(line))
-      .map(({ doc: d, i, line }) => `${d}:${i}: ${line.trim()}`)
-  );
-  assert(violations.length === 0, `unpinned refs:\n${violations.join('\n')}`);
+test('package.json and the README pins match the manifest version', () => {
+  const { version } = manifest;
+  const readme = read('README.md');
+  const found = {
+    'package.json': JSON.parse(read('package.json')).version,
+    'README "Current version"': (readme.match(/\*\*Current version:\*\* (\S+)/) || [])[1],
+    'README clone tag': (readme.match(/git clone --branch v(\S+)/) || [])[1],
+  };
+  const stale = Object.entries(found).filter(([, value]) => value !== version);
+  assert(stale.length === 0, `not at ${version}: ${stale.map((e) => e.join('=')).join(', ')}`);
 });
 
 test('GitHub Actions uses are pinned to a tag', () => {

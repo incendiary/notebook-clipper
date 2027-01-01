@@ -4,7 +4,7 @@
   "private": true,
   "description": "Chrome MV3 extension that clips a page to Markdown and sends it to a Google NotebookLM notebook.",
   "scripts": {
-    "test": "node test/validate.js",
+    "test": "node test/validate.js && node --test test/behaviour.test.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -12,6 +12,7 @@
   "devDependencies": {
     "eslint": "9.15.0",
     "globals": "15.12.0",
+    "jsdom": "26.1.0",
     "prettier": "3.3.3"
   }
 }

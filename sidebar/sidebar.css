@@ -238,6 +238,10 @@ button.secondary {
   font-size: 11px;
 }
 
+.link[hidden] {
+  display: none;
+}
+
 .toast {
   position: fixed;
   left: 16px;
