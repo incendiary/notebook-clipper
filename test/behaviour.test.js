@@ -140,6 +140,39 @@ test('a selection does not include script or style source', () => {
   assert.equal(markdown, 'a\n\nb');
 });
 
+test('line wrappers in a bare pre stay on separate lines', () => {
+  assert.equal(
+    markdownOf('<main><pre><div>def f():</div><div>    return 1</div></pre></main>'),
+    '```\ndef f():\n    return 1\n```'
+  );
+});
+
+test('copy buttons are not glued onto code', () => {
+  assert.equal(
+    markdownOf('<main><pre><code>return 1</code><button>Copy</button></pre></main>'),
+    '```\nreturn 1\n```'
+  );
+  assert.equal(
+    markdownOf('<main><pre><code>return 1</code><span>Copy</span></pre></main>'),
+    '```\nreturn 1\n```'
+  );
+});
+
+test('a visible child of an invisible parent is kept', () => {
+  const body =
+    '<main style="visibility:hidden">UNSEEN1<a href="/u">UNSEEN2</a>' +
+    '<p style="visibility:visible">Body</p></main>';
+  assert.equal(markdownOf(body), 'Body');
+});
+
+test('inline image data in a table is not sent', () => {
+  const markdown = markdownOf(
+    '<main><table><tr><td><img src="data:image/png;base64,AAAA" alt="icon"></td></tr></table></main>'
+  );
+  assert.match(markdown, /alt="icon"/);
+  assert.doesNotMatch(markdown, /base64/);
+});
+
 /* -------------------------------------------------------------- injection */
 
 test('an insert that NotebookLM rejects is not a success', async () => {

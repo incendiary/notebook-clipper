@@ -25,20 +25,17 @@
 
   const NEVER_CONTENT = 'script,style,noscript,iframe';
   const HIDDEN_MARK = 'data-notebook-clipper-hidden';
+  const INVISIBLE_MARK = 'data-notebook-clipper-invisible';
   const TABLE_ATTRIBUTES = ['href', 'src', 'alt', 'colspan', 'rowspan'];
 
   const MAIN_SELECTORS = ['main', 'article', '[role="main"]', '.content', '#content', 'body'];
 
-  // ponytail: catches display and visibility only. Transparent or off-screen text
-  // still gets through, which is why the README says to review the full text.
-  function isHidden(node) {
-    const style = getComputedStyle(node);
-    return style.display === 'none' || style.visibility === 'hidden';
-  }
-
+  // ponytail: extraction catches display and visibility only. Transparent or
+  // off-screen text still gets through, which is why the README says to review the
+  // full text.
   function isShown(node) {
     for (let current = node; current; current = current.parentElement) {
-      if (isHidden(current)) return false;
+      if (getComputedStyle(current).display === 'none') return false;
     }
     return true;
   }
@@ -54,6 +51,11 @@
       }
     }
 
+    // Inline image data would swamp the clip.
+    for (const image of holder.querySelectorAll('table img')) {
+      if (!isAbsolute(image.getAttribute('src'))) image.removeAttribute('src');
+    }
+
     // Tables are passed through as HTML, so drop whatever the reader cannot see.
     for (const node of holder.querySelectorAll('table, table *')) {
       for (const { name } of [...node.attributes]) {
@@ -67,20 +69,43 @@
   }
 
   /**
-   * Returns `copy()` of part of `root` without hidden elements. Visibility can
-   * only be computed on the live page, so hidden nodes are marked there first and
-   * unmarked straight after copying.
+   * An invisible element can still hold visible children, so it stays and loses
+   * only what it shows itself.
+   */
+  function blank(node) {
+    [...node.childNodes]
+      .filter((child) => child.nodeType === Node.TEXT_NODE)
+      .forEach((child) => child.remove());
+    ['href', 'src', 'alt'].forEach((name) => node.removeAttribute(name));
+    node.removeAttribute(INVISIBLE_MARK);
+  }
+
+  /**
+   * Returns `copy()` of part of `root` without what the page does not render.
+   * Styles can only be computed on the live page, so nodes are marked there first
+   * and unmarked straight after copying.
    */
   function visibleCopy(root, copy, strip) {
-    const hidden = [...root.querySelectorAll('*')].filter(isHidden);
-    hidden.forEach((node) => node.setAttribute(HIDDEN_MARK, ''));
+    const marked = [];
+    for (const node of [root, ...root.querySelectorAll('*')]) {
+      const style = getComputedStyle(node);
+      let mark = null;
+      if (style.display === 'none') mark = HIDDEN_MARK;
+      else if (style.visibility === 'hidden') mark = INVISIBLE_MARK;
+      if (!mark) continue;
+      node.setAttribute(mark, '');
+      marked.push([node, mark]);
+    }
     try {
       const holder = copy();
       holder.querySelectorAll(`[${HIDDEN_MARK}],${strip}`).forEach((node) => node.remove());
+      [holder, ...holder.querySelectorAll(`[${INVISIBLE_MARK}]`)]
+        .filter((node) => node.hasAttribute(INVISIBLE_MARK))
+        .forEach(blank);
       tidy(holder);
       return holder;
     } finally {
-      hidden.forEach((node) => node.removeAttribute(HIDDEN_MARK));
+      marked.forEach(([node, mark]) => node.removeAttribute(mark));
     }
   }
 
@@ -148,8 +173,19 @@
     service.addRule('pre', {
       filter: 'pre',
       replacement: (_content, node) => {
+        node.querySelectorAll('button').forEach((button) => button.remove());
         node.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-        const code = node.textContent.replace(/\n$/, '');
+        // Some highlighters give each line its own element and no newline.
+        node.querySelectorAll('div, li, p').forEach((line) => {
+          const next = line.nextSibling;
+          if (next && !line.textContent.endsWith('\n') && !next.textContent.startsWith('\n')) {
+            line.append('\n');
+          }
+        });
+        // A single code element is the code; anything beside it is page furniture.
+        const blocks = node.querySelectorAll(':scope > code');
+        const source = blocks.length === 1 ? blocks[0] : node;
+        const code = source.textContent.replace(/\n$/, '');
         const inner = node.querySelector('code');
         const language = ((inner && inner.className.match(/language-(\S+)/)) || [])[1] || '';
         const runs = code.match(/^`{3,}/gm) || [];
