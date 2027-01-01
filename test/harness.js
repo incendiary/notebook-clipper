@@ -184,6 +184,7 @@ function worker({ tabs = [], finalUrl, reply, frameError, onFocus } = {}) {
 
   return {
     log,
+    finish,
     click: (info = {}, tab = { id: 5, windowId: 1 }) =>
       Promise.all(
         listeners.click.map((fn) => fn({ menuItemId: 'notebook-clipper-send', ...info }, tab))
@@ -214,10 +215,14 @@ async function panel({
   const realTimeout = window.setTimeout.bind(window);
 
   Object.defineProperty(window, 'crypto', { value: webcrypto });
+  const realClear = window.clearTimeout.bind(window);
   window.setTimeout = (fn, ms) => {
     if (ms < 10000) return realTimeout(fn, ms);
-    timers.push(fn);
-    return 0;
+    return { long: timers.push(fn) - 1 };
+  };
+  window.clearTimeout = (id) => {
+    if (id && typeof id === 'object') timers[id.long] = null;
+    else realClear(id);
   };
   window.Element.prototype.scrollIntoView = () => {};
   window.console.error = () => {};
@@ -255,7 +260,11 @@ async function panel({
     sent,
     say,
     /** Fires the long overall timers that the panel has set. */
-    expire: () => timers.splice(0).forEach((fn) => fn()),
+    expire: () =>
+      timers.forEach((fn, i) => {
+        timers[i] = null;
+        if (fn) fn();
+      }),
     clip: (title, markdown, from = windowId) =>
       say({
         type: 'CONTENT_READY',

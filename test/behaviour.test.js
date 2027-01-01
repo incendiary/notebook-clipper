@@ -459,7 +459,7 @@ test('a failure of an earlier clip is still shown, and names it', async () => {
   const { clipId } = ui.lastSend().payload;
   ui.clip('B', 'b');
   ui.say({ type: 'INJECT_RESULT', success: false, clipId, error: 'Source limit reached' });
-  assert.match(ui.$('status').textContent, /“A” was not added: Source limit reached/);
+  assert.match(ui.$('earlier').textContent, /“A”: was not added: Source limit reached/);
 });
 
 test('removing a notebook keeps the one chosen for the clip', async () => {
@@ -552,4 +552,32 @@ test('a notebook ID with other characters is refused', async () => {
   const ui = await panel({ store });
   await ui.add('Bad', 'not an id');
   assert.deepEqual(store.notebooks, []);
+});
+
+test('two sends to a tab that is still loading each run their own payload', async () => {
+  const tabs = [notebookTab(2, 'nb-2', 'loading')];
+  const background = worker({ tabs });
+  send(background, { clipId: 'a' });
+  send(background, { clipId: 'b' });
+  await tick(20);
+  tabs[0].status = 'complete';
+  background.finish(tabs[0]);
+  await tick(50);
+  assert.deepEqual(
+    background.log.scripts.map((s) => s.file),
+    ['payload', 'content/notebooklm.js', 'payload', 'content/notebooklm.js']
+  );
+});
+
+test('an earlier clip keeps its own timeout and its failure stays on show', async () => {
+  const ui = await panel({ store: saved() });
+  ui.clip('A', 'a');
+  ui.$('send-button').click();
+  ui.clip('B', 'b');
+  ui.$('send-button').click();
+  ui.expire();
+  assert.match(ui.$('earlier').textContent, /“A”.*No reply/);
+  result(ui);
+  assert.match(ui.$('earlier').textContent, /“A”/);
+  assert.match(ui.$('status').textContent, /Success/);
 });

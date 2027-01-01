@@ -158,12 +158,22 @@ function seedPayload(payload) {
   window.__notebookClipperPayload = payload;
 }
 
+/**
+ * The injector reads the payload as it starts, so each seed must be followed by
+ * its own run before the next seed.
+ */
+let injections = Promise.resolve();
+
 async function injectNotebookLM(payload) {
   const tabId = await openNotebookTab(payload.notebookId);
   const target = { tabId };
 
-  await chrome.scripting.executeScript({ target, func: seedPayload, args: [payload] });
-  await chrome.scripting.executeScript({ target, files: ['content/notebooklm.js'] });
+  const run = injections.then(async () => {
+    await chrome.scripting.executeScript({ target, func: seedPayload, args: [payload] });
+    await chrome.scripting.executeScript({ target, files: ['content/notebooklm.js'] });
+  });
+  injections = run.catch(() => {});
+  await run;
 }
 
 /* --------------------------------------------------------------- messages */

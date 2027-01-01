@@ -20,7 +20,7 @@ const state = {
   windowId: undefined,
   /** Ties a result to the send it answers; null once another clip is shown. */
   clipId: null,
-  /** Titles of sent clips by clip ID, so a late failure can name its clip. */
+  /** Title and timeout of each send by clip ID, so a late failure can name its clip. */
   sent: new Map(),
 };
 
@@ -189,7 +189,6 @@ function renderPreview() {
 function showSendView(content) {
   state.content = content;
   state.clipId = null;
-  clearTimeout(send.timer);
   el('send-button').disabled = false;
 
   const title = content.title || '(untitled)';
@@ -278,12 +277,16 @@ function send() {
 
   const clipId = crypto.randomUUID();
   state.clipId = clipId;
-  state.sent.set(clipId, state.content.title || '(untitled)');
-  clearTimeout(send.timer);
-  send.timer = setTimeout(() => {
+  const timer = setTimeout(() => {
+    const warning = 'No reply from NotebookLM. Check the notebook before sending again.';
+    if (state.clipId !== clipId) {
+      reportEarlier(clipId, warning);
+      return;
+    }
     el('send-button').disabled = false;
-    setStatus('No reply from NotebookLM. Check the notebook before sending again.', 'error');
+    setStatus(warning, 'error');
   }, SEND_TIMEOUT_MS);
+  state.sent.set(clipId, { title: state.content.title || '(untitled)', timer });
 
   chrome.runtime
     .sendMessage({
@@ -293,16 +296,25 @@ function send() {
     .catch((err) => handleInjectResult({ clipId, success: false, error: err.message }));
 }
 
+/** Adds to a list of its own, so the current clip's status cannot overwrite it. */
+function reportEarlier(clipId, problem) {
+  const line = document.createElement('div');
+  line.textContent = `“${state.sent.get(clipId).title}”: ${problem}`;
+  el('earlier').appendChild(line);
+}
+
 function handleInjectResult(message) {
-  if (!state.clipId || message.clipId !== state.clipId) {
-    const title = state.sent.get(message.clipId);
+  const sent = state.sent.get(message.clipId);
+  if (!sent) return;
+  clearTimeout(sent.timer);
+
+  if (state.clipId !== message.clipId) {
     // A success for an earlier clip stays quiet; it must not look like this one's.
-    if (title !== undefined && !message.success) {
-      setStatus(`“${title}” was not added: ${message.error || 'Injection failed.'}`, 'error');
+    if (!message.success) {
+      reportEarlier(message.clipId, `was not added: ${message.error || 'Injection failed.'}`);
     }
     return;
   }
-  clearTimeout(send.timer);
   el('send-button').disabled = false;
   if (message.success) {
     const note = message.truncated ? ' Text over the 500,000 character limit was cut.' : '';
