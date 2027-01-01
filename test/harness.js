@@ -115,7 +115,7 @@ function inject({ payload = {}, page = NOTEBOOK_PAGE, url, wire } = {}) {
  */
 function worker({ tabs = [], finalUrl, reply, frameError, onFocus } = {}) {
   const listeners = {};
-  const log = { scripts: [], broadcasts: [], created: [], updated: [], panel: [] };
+  const log = { scripts: [], broadcasts: [], created: [], updated: [], panel: [], opened: [] };
   const event = (name) => ({
     addListener: (fn) => (listeners[name] = [...(listeners[name] || []), fn]),
     removeListener: (fn) => (listeners[name] = listeners[name].filter((other) => other !== fn)),
@@ -139,7 +139,7 @@ function worker({ tabs = [], finalUrl, reply, frameError, onFocus } = {}) {
       },
     },
     sidePanel: {
-      open: async () => {},
+      open: async (target) => log.opened.push(plain(target)),
       setPanelBehavior: async (behaviour) => log.panel.push(plain(behaviour)),
     },
     windows: { update: async () => onFocus && onFocus(tabs, finish) },

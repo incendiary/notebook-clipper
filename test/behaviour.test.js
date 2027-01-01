@@ -18,6 +18,7 @@ test('the injector fills the paste dialog and inserts', async () => {
 test('a context menu click extracts the page and broadcasts it', async () => {
   const background = worker();
   await background.click();
+  assert.deepEqual(background.log.opened, [{ tabId: 5 }]);
   assert.equal(background.log.broadcasts[0].type, 'CONTENT_READY');
 });
 

@@ -16,7 +16,7 @@ module.exports = [
       },
     },
     rules: {
-      'no-console': 'off',
+      'no-undef': 'error',
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'no-var': 'error',
       eqeqeq: ['error', 'smart'],
@@ -29,6 +29,9 @@ module.exports = [
       ecmaVersion: 2022,
       sourceType: 'commonjs',
       globals: globals.node,
+    },
+    rules: {
+      'no-undef': 'error',
     },
   },
 ];
