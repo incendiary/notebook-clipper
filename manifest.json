@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Notebook Clipper",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Right-click any page, convert it to Markdown, and send it to a Google NotebookLM notebook as a pasted-text source.",
   "minimum_chrome_version": "116",
   "permissions": ["contextMenus", "sidePanel", "storage", "scripting", "activeTab"],

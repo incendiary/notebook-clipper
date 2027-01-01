@@ -581,3 +581,8 @@ test('an earlier clip keeps its own timeout and its failure stays on show', asyn
   assert.match(ui.$('earlier').textContent, /“A”/);
   assert.match(ui.$('status').textContent, /Success/);
 });
+
+test('the panel offers no mode that does not work', async () => {
+  const ui = await panel();
+  assert.equal(ui.window.document.getElementById('mode-pdf'), null);
+});

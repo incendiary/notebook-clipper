@@ -1,6 +1,6 @@
 {
   "name": "notebook-clipper",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Chrome MV3 extension that clips a page to Markdown and sends it to a Google NotebookLM notebook.",
   "scripts": {

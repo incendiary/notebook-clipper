@@ -132,6 +132,12 @@ test('Turndown is bundled locally and self-contained', () => {
   assert(!/\beval\s*\(/.test(lib), 'bundled Turndown uses eval');
 });
 
+test('bundled Turndown carries its copyright and MIT notice', () => {
+  const lib = read('lib/turndown.js');
+  assert(lib.includes('Copyright (c) 2017 Dom Christie'), 'copyright line is missing');
+  assert(lib.includes('Permission is hereby granted'), 'MIT permission text is missing');
+});
+
 /* ------------------------------------------------------ message contract */
 
 test('every message type sent has a listener', () => {
@@ -171,16 +177,20 @@ test('package.json and the README pins match the manifest version', () => {
   assert(stale.length === 0, `not at ${version}: ${stale.map((e) => e.join('=')).join(', ')}`);
 });
 
-test('GitHub Actions uses are pinned to a tag', () => {
+test('GitHub Actions uses are pinned to a commit SHA', () => {
   const dir = '.github/workflows';
   if (!exists(dir)) return;
   const violations = [];
   for (const name of fs.readdirSync(path.join(ROOT, dir))) {
     for (const m of read(`${dir}/${name}`).matchAll(/uses:\s*(\S+)/g)) {
-      if (!/@v?\d|@[0-9a-f]{40}/.test(m[1])) violations.push(`${name}: ${m[1]}`);
+      if (!/@[0-9a-f]{40}$/.test(m[1])) violations.push(`${name}: ${m[1]}`);
     }
   }
   assert(violations.length === 0, `unpinned actions: ${violations.join(', ')}`);
+});
+
+test('README does not claim that nothing leaves the browser', () => {
+  assert(!/nothing leaves your browser/i.test(read('README.md')), 'overstated privacy claim');
 });
 
 /* ---------------------------------------------------------------- report */

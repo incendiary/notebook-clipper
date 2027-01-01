@@ -163,15 +163,6 @@ async function changeDefault(event) {
   renderNotebooks();
 }
 
-function setMode(mode) {
-  const markdown = mode === 'markdown';
-  el('mode-markdown').classList.toggle('active', markdown);
-  el('mode-markdown').setAttribute('aria-pressed', String(markdown));
-  el('mode-pdf').classList.toggle('active', false);
-  el('mode-pdf').setAttribute('aria-pressed', 'false');
-  if (!markdown) toast('PDF mode: coming soon');
-}
-
 /* -------------------------------------------------------------- send view */
 
 function currentMarkdown() {
@@ -360,8 +351,6 @@ async function init() {
 
     el('add-notebook-form').addEventListener('submit', addNotebook);
     el('default-notebook').addEventListener('change', changeDefault);
-    el('mode-markdown').addEventListener('click', () => setMode('markdown'));
-    el('mode-pdf').addEventListener('click', () => setMode('pdf'));
     el('send-button').addEventListener('click', send);
     el('edit-button').addEventListener('click', toggleEditor);
     el('back-to-config').addEventListener('click', (event) => {
