@@ -8,7 +8,7 @@ gated content such as course platforms, internal wikis, and paywalled
 documentation. The page is read in your own logged-in browser session, converted
 locally, and pasted into NotebookLM through its normal UI.
 
-**Current version:** 0.1.0
+**Current version:** 0.1.1
 
 ## How it works
 
@@ -38,7 +38,7 @@ The extension is unpacked-only; it is not on the Chrome Web Store. It needs
 Chrome 116 or later.
 
 ```bash
-git clone --branch v0.1.0 https://github.com/incendiary/notebook-clipper.git
+git clone --branch v0.1.1 https://github.com/incendiary/notebook-clipper.git
 ```
 
 Then:
