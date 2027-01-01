@@ -52,10 +52,12 @@ test('manifest is version 3', () => {
   assert(manifest.manifest_version === 3, `manifest_version is ${manifest.manifest_version}`);
 });
 
-test('manifest declares the required permissions', () => {
-  const required = ['contextMenus', 'sidePanel', 'storage', 'tabs', 'scripting', 'activeTab'];
-  const missing = required.filter((p) => !manifest.permissions.includes(p));
-  assert(missing.length === 0, `missing permissions: ${missing.join(', ')}`);
+test('manifest asks for exactly the expected permissions', () => {
+  const expected = ['contextMenus', 'sidePanel', 'storage', 'scripting', 'activeTab'];
+  assert(
+    JSON.stringify(manifest.permissions) === JSON.stringify(expected),
+    `unexpected permissions: ${JSON.stringify(manifest.permissions)}`
+  );
 });
 
 test('manifest grants host access to NotebookLM only', () => {

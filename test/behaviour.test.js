@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { extract, inject, worker, panel, PICKER, PASTE } = require('./harness');
+const { extract, inject, worker, panel, tick, PICKER, PASTE } = require('./harness');
 
 test('a page converts to Markdown', () => {
   const result = extract('<main><h1>Head</h1><p>Text</p></main>');
@@ -216,4 +216,111 @@ test('a truncated clip fits the limit and says so', async () => {
   assert.equal(run.inserted().length, 500000);
   assert.match(run.inserted(), /TRUNCATED/);
   assert.equal(run.result.truncated, true);
+});
+
+/* ----------------------------------------------------------------- worker */
+
+const SITE = 'https://notebooklm.google.com';
+const notebookTab = (id, notebook, status = 'complete') => ({
+  id,
+  windowId: 1,
+  url: `${SITE}/notebook/${notebook}`,
+  status,
+});
+const send = (background, extra = {}) =>
+  background.message({
+    type: 'INJECT_NOTEBOOKLM',
+    payload: { notebookId: 'nb-2', title: 'T', markdown: 'm', clipId: 'c1', ...extra },
+  });
+const injections = (background) =>
+  background.log.scripts.filter((s) => s.file === 'content/notebooklm.js');
+
+test('clicking the toolbar icon opens the panel', () => {
+  const manifest = require('../manifest.json');
+  assert.deepEqual(manifest.action, {});
+  assert.deepEqual(worker().log.panel, [{ openPanelOnActionClick: true }]);
+});
+
+test('the manifest names the oldest Chrome it works on', () => {
+  assert.equal(require('../manifest.json').minimum_chrome_version, '116');
+});
+
+test('a click inside a frame clips that frame', async () => {
+  const background = worker();
+  await background.click({ frameId: 7 });
+  assert.deepEqual(
+    background.log.scripts.map((s) => s.target.frameIds),
+    [[7], [7]]
+  );
+});
+
+test('a frame that cannot be read is an error, not the outer page', async () => {
+  const background = worker({ frameError: true });
+  await background.click({ frameId: 7 });
+  const [message] = background.log.broadcasts;
+  assert.match(message.payload.error, /frame/);
+  assert.equal(message.windowId, 1);
+});
+
+test('a tab already on the target notebook is used', async () => {
+  const background = worker({ tabs: [notebookTab(1, 'nb-1'), notebookTab(2, 'nb-2')] });
+  send(background);
+  await tick(50);
+  assert.deepEqual(background.log.updated, [{ id: 2, active: true }]);
+  assert.equal(injections(background)[0].target.tabId, 2);
+});
+
+test('a tab on another notebook is not redirected', async () => {
+  const background = worker({ tabs: [notebookTab(1, 'nb-1')] });
+  send(background);
+  await tick(50);
+  assert.deepEqual(background.log.updated, []);
+  assert.deepEqual(background.log.created, [`${SITE}/notebook/nb-2`]);
+  assert.equal(injections(background)[0].target.tabId, 99);
+});
+
+test('a tab that finishes loading while being focused does not time out', async () => {
+  const background = worker({
+    tabs: [notebookTab(2, 'nb-2', 'loading')],
+    onFocus: (tabs, finish) => finish(tabs[0]),
+  });
+  send(background);
+  await tick(50);
+  assert.equal(injections(background).length, 1);
+});
+
+test('a signed-out tab asks the user to sign in', async () => {
+  const background = worker({ finalUrl: 'https://accounts.google.com/signin' });
+  send(background);
+  await tick(50);
+  const [result] = background.log.broadcasts;
+  assert.match(result.error, /[Ss]ign in/);
+  assert.equal(result.clipId, 'c1');
+});
+
+test('an invalid stored notebook ID opens nothing', async () => {
+  const background = worker();
+  send(background, { notebookId: '../x' });
+  await tick(50);
+  assert.deepEqual(background.log.created, []);
+  assert.equal(background.log.broadcasts[0].success, false);
+});
+
+test('a delivered clip is not handed out again', async () => {
+  const background = worker({ reply: { received: true } });
+  await background.click();
+  await tick();
+  assert.deepEqual(background.message({ type: 'GET_PENDING_CONTENT', windowId: 1 }), {
+    payload: null,
+  });
+});
+
+test('an undelivered clip waits for the panel of its own window', async () => {
+  const background = worker();
+  await background.click();
+  const ask = (windowId) =>
+    background.message({ type: 'GET_PENDING_CONTENT', windowId }).payload;
+  assert.equal(ask(2), null);
+  assert.equal(ask(1).title, 'A');
+  assert.equal(ask(1), null);
 });
