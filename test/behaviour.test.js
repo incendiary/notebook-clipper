@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { extract, inject, worker, panel } = require('./harness');
+const { extract, inject, worker, panel, PICKER, PASTE } = require('./harness');
 
 test('a page converts to Markdown', () => {
   const result = extract('<main><h1>Head</h1><p>Text</p></main>');
@@ -137,4 +137,83 @@ test('a selection does not include script or style source', () => {
     { select: contents('m') }
   );
   assert.equal(markdown, 'a\n\nb');
+});
+
+/* -------------------------------------------------------------- injection */
+
+test('an insert that NotebookLM rejects is not a success', async () => {
+  const run = await inject({
+    wire: ({ window }) => ({
+      insert: () => {
+        const alert = window.document.createElement('div');
+        alert.setAttribute('role', 'alert');
+        alert.textContent = 'Source limit reached';
+        window.document.body.append(alert);
+      },
+    }),
+  });
+  assert.equal(run.result.success, false);
+  assert.match(run.result.error, /Source limit reached/);
+});
+
+test('the result carries the clip ID', async () => {
+  const run = await inject({ payload: { clipId: 'clip-7' } });
+  assert.equal(run.result.clipId, 'clip-7');
+});
+
+test('a notebook ID must match the whole path segment', async () => {
+  const run = await inject({ payload: { notebookId: 'notebook' } });
+  assert.equal(run.result.success, false);
+  assert.deepEqual(run.clicks, []);
+});
+
+test('nothing is inserted if the tab moves to another notebook mid-run', async () => {
+  const run = await inject({
+    wire: ({ window, show }) => ({
+      add: () => {
+        window.history.pushState({}, '', '/notebook/other');
+        show('picker');
+      },
+    }),
+  });
+  assert.equal(run.result.success, false);
+  assert.equal(run.inserted(), null);
+});
+
+test('a text box in the source picker is left alone', async () => {
+  const page = `<h2>Sources</h2><button id="add">Add source</button>
+    <div role="dialog" id="picker" data-off><textarea id="search"></textarea>
+    <button id="copied">Copied text</button></div>${PASTE}`;
+  const run = await inject({
+    page,
+    wire: ({ window, show, hide }) => ({
+      // The paste dialog appears a moment after the option is chosen.
+      copied: () =>
+        window.setTimeout(() => {
+          hide('picker');
+          show('paste');
+        }, 300),
+    }),
+  });
+  assert.equal(run.result.success, true);
+  assert.equal(run.window.document.getElementById('search').value, '');
+  assert.equal(run.inserted(), 'BODY');
+});
+
+test('an existing source named "Pasted text" is not clicked', async () => {
+  const page = `<h2>Sources</h2><button id="add">Add source</button>
+    <button id="existing">Pasted text</button>${PICKER}${PASTE}`;
+  const run = await inject({
+    page,
+    wire: ({ window, show }) => ({ add: () => window.setTimeout(() => show('picker'), 300) }),
+  });
+  assert.equal(run.result.success, true);
+  assert.ok(!run.clicks.includes('existing'));
+});
+
+test('a truncated clip fits the limit and says so', async () => {
+  const run = await inject({ payload: { markdown: 'x'.repeat(600000) } });
+  assert.equal(run.inserted().length, 500000);
+  assert.match(run.inserted(), /TRUNCATED/);
+  assert.equal(run.result.truncated, true);
 });
