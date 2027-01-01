@@ -132,6 +132,12 @@ test('Turndown is bundled locally and self-contained', () => {
   assert(!/\beval\s*\(/.test(lib), 'bundled Turndown uses eval');
 });
 
+test('bundled Turndown carries its copyright and MIT notice', () => {
+  const lib = read('lib/turndown.js');
+  assert(lib.includes('Copyright (c) 2017 Dom Christie'), 'copyright line is missing');
+  assert(lib.includes('Permission is hereby granted'), 'MIT permission text is missing');
+});
+
 /* ------------------------------------------------------ message contract */
 
 test('every message type sent has a listener', () => {
