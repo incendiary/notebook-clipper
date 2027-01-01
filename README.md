@@ -148,7 +148,8 @@ pre-commit install
   appended, and the panel says it was cut.
 - **Extraction is heuristic.** The extractor tries `main`, `article`,
   `[role="main"]`, `.content`, `#content`, then `body`. Navigation and sidebars are
-  stripped only when it falls back to `body`. Tables are kept as HTML. Heavily
+  stripped only when it falls back to `body`. Data tables are kept as HTML; tables
+  that hold headings, code or other tables are converted like the rest. Heavily
   app-like pages may extract poorly; use a selection, or edit the Markdown in the
   side panel before sending.
 - **Frames.** A right-click inside a frame clips that frame. A frame from another
