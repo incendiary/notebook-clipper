@@ -155,20 +155,6 @@ button.secondary {
   color: var(--muted);
 }
 
-.mode-toggle {
-  display: flex;
-  gap: 8px;
-}
-
-.mode-toggle .mode {
-  flex: 1;
-}
-
-.mode-toggle .mode.active {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .send-title {
   margin: 0;
   font-size: 14px;
