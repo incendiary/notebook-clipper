@@ -182,6 +182,37 @@ test('inline image data in a table is not sent', () => {
   assert.doesNotMatch(markdown, /base64/);
 });
 
+test('prose beside inline code in a pre is kept', () => {
+  const markdown = markdownOf('<main><pre>Run <code>npm i</code> then reboot</pre></main>');
+  assert.match(markdown, /Run npm i then reboot/);
+});
+
+test('a table used for layout is converted, not passed through', () => {
+  const markdown = markdownOf(
+    '<main><table><tr><td><h1>Head</h1><pre><code>a && b</code></pre></td></tr></table></main>'
+  );
+  assert.equal(markdown, '# Head\n\n```\na && b\n```');
+});
+
+test('collapsed text is not clipped', () => {
+  assert.equal(
+    markdownOf('<main><p>a</p><p style="visibility:collapse">UNSEEN</p></main>'),
+    'a'
+  );
+});
+
+test('a selection inside an invisible element leaves out its text', () => {
+  const markdown = markdownOf(
+    '<main><div id="d" style="visibility:hidden">UNSEEN<p style="visibility:visible">ok</p></div></main>',
+    { select: contents('d') }
+  );
+  assert.equal(markdown, 'ok');
+});
+
+test('an indented fence inside code does not close the block', () => {
+  assert.match(markdownOf('<main><pre>a\n  ```\nb</pre></main>'), /^````\n[^]*\n````$/);
+});
+
 /* -------------------------------------------------------------- injection */
 
 test('an insert that NotebookLM rejects is not a success', async () => {

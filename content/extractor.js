@@ -33,6 +33,11 @@
   // ponytail: extraction catches display and visibility only. Transparent or
   // off-screen text still gets through, which is why the README says to review the
   // full text.
+  function isInvisible(node) {
+    const { visibility } = getComputedStyle(node);
+    return visibility === 'hidden' || visibility === 'collapse';
+  }
+
   function isShown(node) {
     for (let current = node; current; current = current.parentElement) {
       if (getComputedStyle(current).display === 'none') return false;
@@ -91,7 +96,7 @@
       const style = getComputedStyle(node);
       let mark = null;
       if (style.display === 'none') mark = HIDDEN_MARK;
-      else if (style.visibility === 'hidden') mark = INVISIBLE_MARK;
+      else if (isInvisible(node)) mark = INVISIBLE_MARK;
       if (!mark) continue;
       node.setAttribute(mark, '');
       marked.push([node, mark]);
@@ -133,8 +138,17 @@
     const range = selection.getRangeAt(0);
     let root = range.commonAncestorContainer;
     if (root.nodeType !== Node.ELEMENT_NODE) root = root.parentElement;
-    return visibleCopy(root, () => wrapSelection(root, range.cloneContents()), NEVER_CONTENT)
-      .innerHTML;
+    const copy = () => {
+      const fragment = range.cloneContents();
+      // The mark on an invisible `root` is not copied with its contents.
+      if (isInvisible(root)) {
+        [...fragment.childNodes]
+          .filter((child) => child.nodeType === Node.TEXT_NODE)
+          .forEach((child) => child.remove());
+      }
+      return wrapSelection(root, fragment);
+    };
+    return visibleCopy(root, copy, NEVER_CONTENT).innerHTML;
   }
 
   function pageHtml() {
@@ -182,19 +196,26 @@
             line.append('\n');
           }
         });
-        // A single code element is the code; anything beside it is page furniture.
+        // A lone code element is the code, unless there is text beside it.
         const blocks = node.querySelectorAll(':scope > code');
-        const source = blocks.length === 1 ? blocks[0] : node;
+        const loose = [...node.childNodes].some(
+          (child) => child.nodeType === Node.TEXT_NODE && child.textContent.trim()
+        );
+        const source = blocks.length === 1 && !loose ? blocks[0] : node;
         const code = source.textContent.replace(/\n$/, '');
         const inner = node.querySelector('code');
         const language = ((inner && inner.className.match(/language-(\S+)/)) || [])[1] || '';
-        const runs = code.match(/^`{3,}/gm) || [];
-        const fence = '`'.repeat(Math.max(3, ...runs.map((run) => run.length + 1)));
+        const runs = code.match(/^ {0,3}`{3,}/gm) || [];
+        const fence = '`'.repeat(Math.max(3, ...runs.map((run) => run.trim().length + 1)));
         return `\n\n${fence}${language}\n${code}\n${fence}\n\n`;
       },
     });
 
-    service.keep(['table']);
+    // A table holding headings, code or other tables is page layout: convert it.
+    service.keep(
+      (node) =>
+        node.nodeName === 'TABLE' && !node.querySelector('table, pre, h1, h2, h3, h4, h5, h6')
+    );
 
     return service;
   }
