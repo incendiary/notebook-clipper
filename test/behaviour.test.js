@@ -324,3 +324,108 @@ test('an undelivered clip waits for the panel of its own window', async () => {
   assert.equal(ask(1).title, 'A');
   assert.equal(ask(1), null);
 });
+
+/* ------------------------------------------------------------- side panel */
+
+const saved = () => ({
+  notebooks: [{ id: 'nb-1', name: 'One' }],
+  defaultNotebookId: 'nb-1',
+});
+const result = (ui, extra) =>
+  ui.say({
+    type: 'INJECT_RESULT',
+    success: true,
+    clipId: ui.lastSend().payload.clipId,
+    ...extra,
+  });
+
+test('a result for an earlier clip does not mark the current one', async () => {
+  const ui = await panel({ store: saved() });
+  ui.clip('A', 'a');
+  ui.$('send-button').click();
+  ui.clip('B', 'b');
+  assert.equal(ui.$('send-button').disabled, false);
+  result(ui);
+  assert.equal(ui.$('status').textContent, '');
+});
+
+test('a send with no reply re-enables the button and does not claim success', async () => {
+  const ui = await panel({ store: saved() });
+  ui.clip('A', 'a');
+  ui.$('send-button').click();
+  ui.expire();
+  assert.equal(ui.$('send-button').disabled, false);
+  assert.match(ui.$('status').textContent, /No reply/);
+});
+
+test('a truncated send is reported', async () => {
+  const ui = await panel({ store: saved() });
+  ui.clip('A', 'a');
+  ui.$('send-button').click();
+  result(ui, { truncated: true });
+  assert.match(ui.$('status').textContent, /cut/);
+});
+
+test('edits survive configuring a notebook and going back', async () => {
+  const ui = await panel();
+  ui.clip('A', 'original');
+  ui.$('edit-button').click();
+  ui.$('markdown-editor').value = 'EDITED';
+  ui.$('send-button').click();
+  await ui.add('Notes', 'nb-1');
+  ui.$('back-to-clip').click();
+  assert.equal(ui.$('view-send').hidden, false);
+  ui.$('send-button').click();
+  assert.equal(ui.lastSend().payload.markdown, 'EDITED');
+  assert.equal(ui.lastSend().payload.notebookId, 'nb-1');
+});
+
+test('there is no way back to a clip before there is one', async () => {
+  const ui = await panel();
+  assert.equal(ui.$('back-to-clip').hidden, true);
+});
+
+test('two panels do not overwrite each other’s notebooks', async () => {
+  const store = { notebooks: [], defaultNotebookId: '' };
+  const one = await panel({ store, windowId: 1 });
+  const two = await panel({ store, windowId: 2 });
+  await one.add('A', 'aaa');
+  await two.add('B', 'bbb');
+  assert.deepEqual(
+    store.notebooks.map((n) => n.id),
+    ['aaa', 'bbb']
+  );
+});
+
+test('a clip from another window is ignored', async () => {
+  const ui = await panel({ store: saved() });
+  assert.deepEqual(ui.clip('mine', 'my text'), { received: true });
+  assert.equal(ui.clip('theirs', 'other text', 2), undefined);
+  assert.equal(ui.$('send-title').textContent, 'mine');
+});
+
+test('a clip that arrived before the panel opened is shown', async () => {
+  const ui = await panel({
+    store: saved(),
+    windowId: 3,
+    pending: { title: 'Early', markdown: 'm', sourceUrl: 'u' },
+  });
+  assert.equal(ui.$('send-title').textContent, 'Early');
+  assert.deepEqual(ui.sent[0], { type: 'GET_PENDING_CONTENT', windowId: 3 });
+});
+
+test('a failed save says so and can be retried', async () => {
+  const ui = await panel({ rejectWrites: true });
+  await ui.add('Q', 'qqq');
+  assert.match(ui.$('toast').textContent, /Could not save/);
+  await ui.add('Q', 'qqq');
+  assert.match(ui.$('toast').textContent, /Could not save/);
+  assert.equal(ui.$('notebook-list').children.length, 0);
+});
+
+test('a notebook ID with other characters is refused', async () => {
+  const store = { notebooks: [], defaultNotebookId: '' };
+  const ui = await panel({ store });
+  await ui.add('Bad', 'not an id');
+  assert.deepEqual(store.notebooks, []);
+});
